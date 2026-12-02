@@ -19,6 +19,11 @@
   var GHOST_K = 0.7; // how strongly a text ghost shows (opacity = wear * this): big type
   var GHOST_K_SMALL = 0.8; // ... and small type (under 28 px), lower = fainter
   var HALO_ALPHA = 0.3; // strongest the glow can get (lower = less "highlighted box" look)
+  var OLD_K = 0.35; // strength of the burn that is already there (0..1, lower = fainter). Only fresh clicks are stronger, see HEAT_*
+  var HEAT_K = 0.6; // extra strength while you are clicking a lot (fades away again)
+  var HEAT_AT = 4; // this many quick clicks on one spot = full extra strength
+  var HEAT_MS = 3000; // ms until that extra strength has faded (higher = stays visible longer)
+  var BLOB_R = 13; // touch: size (radius in px) of the fingertip smudge that a tap burns in
   var BURN_UNIT = "word"; // what burns in when you click / rest on text: "word" or "line"
   var PUSH_MS = 1000; // how often your traces are sent to the server
   var PULL_MS = 1000; // how often the traces of the others are fetched (= how "live" it is)
@@ -237,15 +242,47 @@
   }
 
   // cells are in SCREEN (viewport) coordinates, so the burn stays on the screen
+  // touch cells start with "t": they are drawn as a fingertip smudge, mouse cells as an arrow
   function cellAt(e) {
     var x = e.clientX,
       y = e.clientY;
     if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight)
       return null;
-    return Math.floor(x / S) + "_" + Math.floor(y / S);
+    var tch = e.touch === true || e.pointerType === "touch";
+    return (tch ? "t" : "") + Math.floor(x / S) + "_" + Math.floor(y / S);
   }
   function add(map, k, v) {
     map[k] = Math.round(((map[k] || 0) + v) * 100) / 100;
+  }
+
+  // "heat": how much was clicked on a spot in the last few seconds. It makes fresh clicks show up
+  // strongly at once and fades away again, so the burn that is already there stays faint.
+  var heat = {},
+    heatT = {};
+  function bump(k, w) {
+    heat[k] = heatAt(k) + w;
+    heatT[k] = Date.now();
+  }
+  function heatAt(k) {
+    return heat[k] ? heat[k] * Math.exp(-(Date.now() - heatT[k]) / HEAT_MS) : 0;
+  }
+  // strength used for drawing: faint base burn + short-lived extra from fresh clicks
+  function effAt(k) {
+    var b = wearAt(k) * OLD_K,
+      h = heatAt(k);
+    if (h > 0.01) b += HEAT_K * Math.min(1, h / HEAT_AT);
+    return Math.min(1, b);
+  }
+  function pruneHeat() {
+    var n = 0,
+      now = Date.now();
+    for (var k in heat) {
+      if (now - heatT[k] > HEAT_MS * 4) {
+        delete heat[k];
+        delete heatT[k];
+      } else n++;
+    }
+    return n;
   }
 
   // element keys are per page: "e:<page>@<link address or index>"
@@ -488,6 +525,7 @@
     if (!u) return null;
     add(me[kind], u.key, w);
     add(delta[kind], u.key, w);
+    if (kind === "clicks") bump(u.key, w);
     mark(u);
     return u;
   }
@@ -502,6 +540,7 @@
       curCell = c;
       lx = e.clientX;
       ly = e.clientY;
+      bump(c, 1);
       add(me.clicks, c, 1);
       add(delta.clicks, c, 1);
       add(me.clicks, PK, 1);
@@ -558,7 +597,7 @@
     lastDrag = 0;
   function fingerOf(e) {
     var t = e.touches && e.touches[0];
-    return t ? { clientX: t.clientX, clientY: t.clientY } : null;
+    return t ? { clientX: t.clientX, clientY: t.clientY, touch: true } : null;
   }
   function touchStart(e) {
     var p = fingerOf(e);
@@ -641,6 +680,7 @@
     add(delta.clicks, curCell, PRESS_W);
     add(me.clicks, PK, PRESS_W);
     add(delta.clicks, PK, PRESS_W);
+    bump(curCell, PRESS_W);
     burnAt(lx, ly, PRESS_W, "clicks");
     dirty = true;
     redraw = true;
@@ -709,6 +749,65 @@
       redraw = true;
     });
 
+  // a fingertip: soft, irregular, organic smudge (the shape is fixed per spot, so it never flickers)
+  function hash(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0) % 100000;
+  }
+  function rnd(seed, i) {
+    var v = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
+    return v - Math.floor(v);
+  }
+  function drawBlob(x, y, key, a) {
+    var seed = hash(key),
+      n = 9,
+      R = BLOB_R * (0.8 + 0.4 * rnd(seed, 1)),
+      rot = rnd(seed, 2) * Math.PI * 2,
+      asp = 0.8 + 0.3 * rnd(seed, 3),
+      cr = Math.cos(rot),
+      sr = Math.sin(rot),
+      pts = [],
+      i;
+    for (i = 0; i < n; i++) {
+      var ang = (i / n) * Math.PI * 2,
+        rad = R * (0.74 + 0.5 * rnd(seed, 10 + i)),
+        bx = Math.cos(ang) * rad,
+        by = Math.sin(ang) * rad * asp;
+      pts.push([x + bx * cr - by * sr, y + bx * sr + by * cr]);
+    }
+    ctx.beginPath();
+    ctx.moveTo((pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2);
+    for (i = 1; i <= n; i++) {
+      var c = pts[i % n],
+        d = pts[(i + 1) % n];
+      ctx.quadraticCurveTo(c[0], c[1], (c[0] + d[0]) / 2, (c[1] + d[1]) / 2);
+    }
+    ctx.closePath();
+    var g = ctx.createRadialGradient(x, y, 0, x, y, R * 1.25);
+    g.addColorStop(0, "rgba(" + FGRGB + "," + Math.min(1, a) + ")");
+    g.addColorStop(0.65, "rgba(" + FGRGB + "," + a * 0.75 + ")");
+    g.addColorStop(1, "rgba(" + FGRGB + "," + a * 0.25 + ")");
+    ctx.fillStyle = g;
+    ctx.fill();
+    // a slightly darker core where the finger pressed hardest
+    ctx.beginPath();
+    ctx.ellipse(
+      x + (rnd(seed, 4) - 0.5) * R * 0.3,
+      y + (rnd(seed, 5) - 0.5) * R * 0.3,
+      R * 0.45,
+      R * 0.34,
+      rot,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fillStyle = "rgba(" + FGRGB + "," + a * 0.3 + ")";
+    ctx.fill();
+  }
+
   function draw() {
     var w = window.innerWidth,
       h = window.innerHeight,
@@ -725,11 +824,16 @@
     });
     for (k in keys) {
       if (k.charAt(1) === ":") continue; // "e:" / "p:" keys are not cursor cells
-      var a = wearAt(k);
+      var a = effAt(k);
       if (a < 0.015) continue;
-      p = k.split("_");
+      var touch = k.charAt(0) === "t";
+      p = (touch ? k.slice(1) : k).split("_");
       x = (+p[0] + 0.5) * S;
       y = (+p[1] + 0.5) * S;
+      if (touch) {
+        drawBlob(x, y, k, a);
+        continue;
+      }
       // faint halo around the burn
       g = ctx.createRadialGradient(x, y, 0, x, y, HALO * 1.6);
       g.addColorStop(0, "rgba(" + FGRGB + "," + Math.min(HALO_ALPHA, a * 0.4) + ")");
@@ -826,7 +930,7 @@
     for (i = 0; i < l.length; i++) {
       k = keyOf(l[i], i);
       live[k] = 1;
-      a = wearAt(k);
+      a = effAt(k);
       if (a < 0.02) continue;
       pos = me.pos[k] || others.pos[k];
       if (!pos) continue;
@@ -844,7 +948,7 @@
       for (var key in m) {
         if (seen[key] || live[key] || key.charAt(0) !== "e") continue;
         seen[key] = 1;
-        var aa = wearAt(key);
+        var aa = effAt(key);
         var pp = me.pos[key] || others.pos[key];
         var ss = me.snap[key] || others.snap[key];
         if (aa < 0.02 || !pp || !ss) continue;
@@ -890,11 +994,13 @@
     });
   }
   (function loop() {
+    var live = pruneHeat() > 0;
+    if (live) redraw = true; // fresh clicks fade away: keep drawing while they do
     if (redraw) {
       redraw = false;
       draw();
     }
-    setTimeout(loop, 400);
+    setTimeout(loop, live ? 120 : 400);
   })();
 
   // number of burned-in elements on the whole site (this page, other pages, other visitors)
