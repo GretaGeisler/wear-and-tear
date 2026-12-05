@@ -1297,8 +1297,10 @@
       sn = {},
       before = 0,
       n = 0;
+    var cut = window.WT_RESET_AT || 0; // traces written before the last reset (wt-reset.js) do not count
     docs.forEach(function (v) {
       if (!v || v.id === myId) return;
+      if ((v.t || 0) < cut) return;
       var t = v.t || 0,
         f = v.first || t;
       n++;
