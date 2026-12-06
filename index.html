@@ -426,8 +426,11 @@
    bis die alte Schrift ganz überdeckt ist */
 .why-reveal {
   position: fixed;
-  inset: 0;
-  z-index: 9997;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;  z-index: 9997;
   pointer-events: none;
   background-blend-mode: exclusion, exclusion;
   background-repeat: no-repeat;
@@ -815,10 +818,15 @@
       return;
     }
 
-    var bgc = getComputedStyle(link).getPropertyValue("--why-bg").trim() || "#676767";
+        var bgc = getComputedStyle(link).getPropertyValue("--why-bg").trim() || "#676767";
 
-    /* Vollbild-Ebene mit demselben Bild-Combo wie in den Buchstaben. Sie blendet vollflächig
-       und gleichzeitig ein, bis die alte Schrift nicht mehr zu sehen ist. */
+    /* Burn-Ebenen ausblenden: sonst ist der Fingerfleck unter dem Tipp als runder Fleck zu sehen,
+       solange das Bild einblendet */
+    Array.prototype.forEach.call(document.querySelectorAll("#wear, #ghosts"), function (n) {
+      n.style.transition = "none";
+      n.style.visibility = "hidden";
+    });
+
     var reveal = document.createElement("div");
     reveal.className = "why-reveal";
     reveal.style.backgroundImage = urls();
@@ -829,9 +837,16 @@
     document.body.style.overflow = "hidden";
 
     var T = 2200;                                   /* Dauer des Einblendens in ms */
+    var EASE = "cubic-bezier(0.45, 0, 0.35, 1)";
+    var stg = document.getElementById("stage");
     void reveal.offsetWidth;                        /* Startzustand festschreiben */
-    reveal.style.transition = "opacity " + T + "ms cubic-bezier(0.45, 0, 0.35, 1)";
+    reveal.style.transition = "opacity " + T + "ms " + EASE;
     reveal.style.opacity = "1";
+    /* der Text der Startseite blendet gleichzeitig aus, das Bild kommt gleichmäßig darüber */
+    if (stg) {
+      stg.style.transition = "opacity " + T + "ms " + EASE;
+      stg.style.opacity = "0";
+    }
 
     /* erst wenn alles voll bedeckt ist, lädt die Unterseite */
     setTimeout(function () { location.href = href; }, T + 80);
@@ -855,6 +870,12 @@
     link.style.visibility = "";
     document.documentElement.style.overflow = "";
     document.body.style.overflow = "";
+        Array.prototype.forEach.call(document.querySelectorAll("#wear, #ghosts"), function (n) {
+      n.style.visibility = "";
+      n.style.transition = "";
+    });
+    var stg2 = document.getElementById("stage");
+    if (stg2) { stg2.style.transition = ""; stg2.style.opacity = ""; }
     place();
   });
 })();
