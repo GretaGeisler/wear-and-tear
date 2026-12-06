@@ -330,7 +330,8 @@
 
 .why-link {
   --why-size: 42px;
-  --why-fade: 1.2s;               /* wie schnell das Bild in die Buchstaben einblendet */
+  --why-fade: 1.6s;               /* wie schnell das Bild in die Buchstaben einblendet */
+  --why-delay: 2s;                /* Wartezeit, bis der Bild-Effekt startet */
   --why-bg: #676767;              /* gleiche Farbe wie --bg auf traces.html */
 
   position: relative;
@@ -346,7 +347,7 @@
   color: var(--fg);
   cursor: pointer;
 
-  /* baut sich wie die anderen Screens auf (intro.js setzt .show am Screen) */
+  /* blendet wie die anderen Screens ein (intro.js setzt .show am Screen, --fade kommt von dort) */
   opacity: 0;
   transition: opacity var(--fade, 1.4s) cubic-bezier(0.33, 0, 0.2, 1);
 }
@@ -380,18 +381,29 @@
   transition: opacity var(--why-fade) ease;
 }
 
-/* nur wenn die Bilder wirklich geladen sind (sonst bleibt die schwarze Schrift einfach stehen) */
+/* Desktop: Das Bild füllt die Buchstaben nur beim Hover. Die schwarze Schrift blendet dabei aus, damit keine
+   dunkle Kontur um die Buchstaben stehen bleibt (nur wenn die Bilder geladen sind). */
+.why-base {
+  transition: opacity var(--why-fade) ease;
+}
 .why-link.has-img:hover .why-img,
 .why-link.has-img:focus-visible .why-img {
   opacity: 1;
 }
+.why-link.has-img:hover .why-base,
+.why-link.has-img:focus-visible .why-base {
+  opacity: 0;
+}
 
-/* Handy / Touch: kein Hover, das Bild blendet langsam ein, sobald der Screen sichtbar ist */
+/* Handy / Touch: kein Hover. Der Text steht erst schwarz da, nach --why-delay blendet das Bild ein. */
 @media (hover: none) {
   .hero-why.show .why-link.has-img .why-img {
     opacity: 1;
-    transition-duration: 2.4s;
-    transition-delay: 1.2s;
+    transition-delay: var(--why-delay);
+  }
+  .hero-why.show .why-link.has-img .why-base {
+    opacity: 0;
+    transition-delay: var(--why-delay);
   }
 }
 
@@ -410,8 +422,8 @@
 
 /* ---- Klick-Übergang (wird von JS erzeugt) ---- */
 
-/* Vollbild-Ebene mit demselben Bild-Combo. Eine wachsende, weiche Maske (per JS) blendet sie
-   vom Text aus immer weiter ein, bis die alte Schrift ganz überdeckt ist */
+/* Vollbild-Ebene mit demselben Bild-Combo. Sie blendet vollflächig und gleichzeitig langsam ein (Opacity),
+   bis die alte Schrift ganz überdeckt ist */
 .why-reveal {
   position: fixed;
   inset: 0;
@@ -421,8 +433,7 @@
   background-repeat: no-repeat;
   background-size: cover;
   background-position: center;
-  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 0, transparent 100%);
-  mask-image: radial-gradient(circle at 50% 50%, transparent 0, transparent 100%);
+  opacity: 0;
 }
 
   </style>
@@ -793,10 +804,6 @@
 
   /* ---------- Klick: Bild wächst aus den Buchstaben heraus ---------- */
 
-  function ease(x) {
-    return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
-  }
-
   function go(href) {
     busy = true;
 
@@ -808,16 +815,10 @@
       return;
     }
 
-    var r = link.getBoundingClientRect();
     var bgc = getComputedStyle(link).getPropertyValue("--why-bg").trim() || "#676767";
-    var vw = innerWidth, vh = innerHeight;
 
-    /* Mittelpunkt der Schrift: von hier aus breitet sich das Bild aus */
-    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-
-    /* Vollbild-Ebene mit demselben Bild-Combo wie in den Buchstaben (gleiche Position, ortsfest).
-       Sie wird von einer weichen Maske freigegeben, die vom Text aus nach außen wächst.
-       Die Schrift selbst bleibt unverändert und wird nach und nach vom Bild überdeckt. */
+    /* Vollbild-Ebene mit demselben Bild-Combo wie in den Buchstaben. Sie blendet vollflächig
+       und gleichzeitig ein, bis die alte Schrift nicht mehr zu sehen ist. */
     var reveal = document.createElement("div");
     reveal.className = "why-reveal";
     reveal.style.backgroundImage = urls();
@@ -827,24 +828,13 @@
     document.documentElement.style.overflow = "hidden";
     document.body.style.overflow = "hidden";
 
-    var T = 1800;                                   /* Dauer in ms */
-    var F = Math.max(vw, vh) * 0.25;                /* Weichheit des Rands in px */
-    var far = Math.max(
-      Math.hypot(cx, cy), Math.hypot(vw - cx, cy),
-      Math.hypot(cx, vh - cy), Math.hypot(vw - cx, vh - cy)
-    );                                              /* Abstand zur am weitesten entfernten Ecke */
-    var t0 = performance.now();
+    var T = 2200;                                   /* Dauer des Einblendens in ms */
+    void reveal.offsetWidth;                        /* Startzustand festschreiben */
+    reveal.style.transition = "opacity " + T + "ms cubic-bezier(0.45, 0, 0.35, 1)";
+    reveal.style.opacity = "1";
 
-    function frame(now) {
-      var p = Math.min(1, (now - t0) / T);
-      var R = -F + (far + F) * ease(p);             /* Radius des voll sichtbaren Bereichs */
-      var m = "radial-gradient(circle at " + cx + "px " + cy + "px, #000 " + R + "px, transparent " + (R + F) + "px)";
-      reveal.style.webkitMaskImage = m;
-      reveal.style.maskImage = m;
-      if (p < 1) requestAnimationFrame(frame);
-      else location.href = href;
-    }
-    requestAnimationFrame(frame);
+    /* erst wenn alles voll bedeckt ist, lädt die Unterseite */
+    setTimeout(function () { location.href = href; }, T + 80);
   }
 
   link.addEventListener("click", function (e) {
@@ -870,6 +860,41 @@
 })();
 </script>
 
+
+<!-- HEADER-ZEILE: erscheint auch, wenn man schnell über die Legenden-Screens drüber scrollt -->
+<script>
+(function () {
+  var legend = document.querySelector(".hero-legend");
+  var list = document.getElementById("list");
+  var why = document.getElementById("why");
+  if (!legend) return;
+  var done = false, raf = 0;
+
+  function check() {
+    raf = 0;
+    if (done) return;
+    var vh = innerHeight;
+    /* Der Legenden-Screen wurde erreicht oder ist schon vorbei (oder man ist direkt weiter unten) */
+    var past = legend.getBoundingClientRect().top < vh * 0.5;
+    [list, why].forEach(function (el) {
+      if (el && el.getBoundingClientRect().top < vh * 0.9) past = true;
+    });
+    if (!past) return;
+    if (window.WT_HUD && WT_HUD.reveal) {
+      WT_HUD.reveal(99);  /* alle Gruppen der Zeile einblenden (wird auf die Maximalzahl begrenzt) */
+      done = true;
+    }
+  }
+  function soon() { if (!raf) raf = requestAnimationFrame(check); }
+
+  addEventListener("scroll", soon, { passive: true });
+  addEventListener("resize", soon);
+  addEventListener("load", soon);
+  /* auch ohne Scroll-Ereignis (Touch-Momentum, Scroll-Snap, Seite kommt wiederhergestellt) */
+  setInterval(check, 400);
+  soon();
+})();
+</script>
 
 <script>
 (function () {

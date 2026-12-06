@@ -530,9 +530,6 @@
 
   var base = layer("sub-base");
   var burn = layer("sub-burn");
-  base.img.onload = function () {
-    base.wrap.classList.add("on");
-  };
   base.img.onerror = function () {
     [base.wrap, burn.wrap].forEach(function (w) {
       if (w.parentNode) w.parentNode.removeChild(w);
@@ -582,12 +579,36 @@
     });
   }
 
-  function showHero() {
+  // Pictures: nothing is shown until BOTH layers are loaded AND decoded (decode() does the slow work
+  // - mainly on phones - before anything fades in). Then the picture and the rows fade in together,
+  // so the picture no longer pops in after the page has already appeared. Never waits longer than IMG_WAIT.
+  var IMG_WAIT = 4000; // ms: after this the page appears even if a picture is still missing
+  function ready(im) {
+    return new Promise(function (done) {
+      var over = false;
+      function fin() {
+        if (!over) {
+          over = true;
+          done();
+        }
+      }
+      if (im.decode) im.decode().then(fin, fin);
+      else if (im.complete) fin();
+      else {
+        im.addEventListener("load", fin);
+        im.addEventListener("error", fin);
+      }
+      setTimeout(fin, IMG_WAIT);
+    });
+  }
+  var fontsReady =
+    document.fonts && document.fonts.ready
+      ? document.fonts.ready.catch(function () {})
+      : Promise.resolve();
+  Promise.all([fontsReady, ready(base.img), ready(burn.img)]).then(function () {
+    base.wrap.classList.add("on");
     setTimeout(function () {
       hero.classList.add("show");
     }, 300);
-  }
-  if (document.fonts && document.fonts.ready)
-    document.fonts.ready.then(showHero);
-  else showHero();
+  });
 })();
