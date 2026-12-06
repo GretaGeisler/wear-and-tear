@@ -16,10 +16,19 @@
 
   /* ---------- LOOK DER FRAMES: hier anpassen ---------- */
   var FRAME = {
-    /* Fläche (sichtbar, wo der Screenshot transparent ist) */
+    /* Fläche der Stats-Frames (sichtbar, wo der Screenshot transparent ist): neutral, weiß bis hellgrau */
     backgroundColor: "87,79,85",   /* r,g,b */
     backgroundOpacity: 0.03,
     mobBackgroundOpacity: 0.008,   /* Handy: Fläche der Frames (0 = ganz transparent) */
+
+    /* Fläche der Subpage-Frames: farbig, aber schwach deckend (die Burn-ins davor bleiben unberührt).
+       Die Farbe hängt von der Stufe der Subpage ab: tintFrom bei der ersten, tintTo bei der letzten.
+       Gleicher Wert bei tintFrom und tintTo = eine Farbe für alle Subpages. */
+    tintFrom: "120,170,255",       /* r,g,b der ersten Stufe (Pristine) */
+    tintTo: "255,110,90",          /* r,g,b der letzten Stufe (Defective) */
+    tintOpacity: 0.12,             /* Deckkraft der Farbfläche */
+    mobTintOpacity: 0.07,          /* Handy */
+    tintOrder: ["pristine", "settled", "patina", "worn", "weathered", "neglected", "defective"],
 
     /* Rahmen */
     borderColor: "47,39,35",       /* r,g,b */
@@ -44,7 +53,7 @@
     width: 0.5,        /* Frame-Breite relativ zum Viewport */
     gap: 0.36,         /* Tiefenabstand zwischen Frames (relativ zur Breite) */
     yStep: 14,         /* vertikaler Versatz pro Frame in px */
-    opacity: 0.95,     /* max. Deckkraft */
+    opacity: 1,        /* max. Deckkraft (1 = vorderster Frame samt Burn-ins voll sichtbar) */
     fade: 0.09,        /* Deckkraftverlust pro Frame nach hinten */
     minOpacity: 0.1,   /* untere Grenze der Deckkraft */
     maxVisible: 14,    /* wie viele Frames nach hinten sichtbar sind */
@@ -148,7 +157,7 @@
     ".vl{position:absolute;transform-style:preserve-3d;cursor:pointer;will-change:transform}" +
     ".vf,.vk,.vs{position:absolute;box-sizing:border-box;opacity:var(--o,1);backface-visibility:visible}" +
     ".vf{inset:0;overflow:hidden;" +
-      "background:rgba(" + FRAME.backgroundColor + "," + FRAME.backgroundOpacity + ");" +
+      "background:rgba(var(--tint," + FRAME.backgroundColor + "),var(--ta," + FRAME.backgroundOpacity + "));" +
       "border:" + FRAME.borderWidth + "px solid rgba(" + FRAME.borderColor + "," + FRAME.borderOpacity + ");" +
       "border-radius:" + FRAME.borderRadius + "px;" +
       "box-shadow:" + FRAME.shadow + "}" +
@@ -254,7 +263,7 @@
     "@media(max-width:700px){#vmodes .vb .l{display:none}#vmodes .vb .s{display:inline}}" +
     "@media(max-width:700px){#vinfo{gap:4px}#vpan{gap:4px;margin-top:" + (THEME.headData - 4) + "px}}" +
     /* Mobile: Fläche der Frames viel blasser */
-    "@media(max-width:700px){.vf{background:rgba(" + FRAME.backgroundColor + "," + FRAME.mobBackgroundOpacity + ")}}";
+    "@media(max-width:700px){.vf{background:rgba(var(--tint," + FRAME.backgroundColor + "),var(--tam," + FRAME.mobBackgroundOpacity + "))}}";
   var el = document.createElement("style");
   el.textContent = css;
   document.head.appendChild(el);
@@ -364,6 +373,15 @@
   var SRC = "stats"; /* aktuelle Quelle: "stats" oder Name einer Subpage */
 
   function dim(o) { var w = BW, h = BW / o.ar; o.el.style.cssText += ";width:" + w + "px;height:" + h + "px;left:" + (-w / 2) + "px;top:" + (-h / 2) + "px"; }
+  /* Farbe der Fläche eines Subpage-Frames (r,g,b): Mischung aus tintFrom und tintTo je nach Stufe der Subpage.
+     Stats-Frames und unbekannte Subpages bekommen keine Farbe (null = neutrale Fläche). */
+  function tintFor(id) {
+    var n = FRAME.tintOrder.indexOf(String(id).toLowerCase());
+    if (id === "stats" || n < 0) return null;
+    var a = FRAME.tintFrom.split(","), b = FRAME.tintTo.split(","),
+      k = FRAME.tintOrder.length > 1 ? n / (FRAME.tintOrder.length - 1) : 0;
+    return a.map(function (v, i) { return Math.round(+v + (+b[i] - +v) * k); }).join(",");
+  }
   function add(o) {
     var d = document.createElement("div");
     d.className = "vl";
@@ -375,7 +393,9 @@
       }
       var bk = document.createElement("div"); bk.className = "vk"; bk.style.transform = "translateZ(" + (-T) + "px)"; d.appendChild(bk);
     }
-    var fr = document.createElement("div"); fr.className = "vf"; d.appendChild(fr);
+    var fr = document.createElement("div"); fr.className = "vf"; var tc = tintFor(SRC);
+    if (tc) { fr.style.setProperty("--tint", tc); fr.style.setProperty("--ta", FRAME.tintOpacity); fr.style.setProperty("--tam", FRAME.mobTintOpacity); }
+    d.appendChild(fr);
     var im = document.createElement("img"); im.src = o.img; im.alt = ""; fr.appendChild(im);
     var t = document.createElement("div"); t.className = "vt"; t.textContent = fd(o.ts) + " " + ft(o.ts); fr.appendChild(t);
     o.sx = 0;

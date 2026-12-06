@@ -211,15 +211,12 @@
         width: var(--tw);
         margin: 0 auto;
         padding: 1px 0;
-        --o: 0.4;
+        --o: 1; /* all levels share the same opacity */
       }
       ol.tiers li .tpct {
         text-align: right;
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
-      }
-      ol.tiers li.reached {
-        --o: 1;
       }
       /* ================= MOBILE ================= */
       @media (max-width: 700px) {
@@ -395,6 +392,10 @@
         function z(n) {
           return (n < 10 ? "0" : "") + n;
         }
+        function dmy(t) {
+          var x = new Date(t);
+          return z(x.getDate()) + "." + z(x.getMonth() + 1) + "." + x.getFullYear();
+        }
         function num(n, dec) {
           return Number(n || 0).toLocaleString("en-US", {
             maximumFractionDigits: dec,
@@ -444,6 +445,9 @@
             tmin = Date.now() - 60000;
             tmax = Date.now();
           }
+          // the time scale always starts at t0 (first visit), not at the first data point
+          if (o.t0 > 0) tmin = o.t0;
+          if (tmax <= tmin) tmax = tmin + 1000;
           var span = tmax - tmin || 1;
           var max = o.max > 0 ? o.max : 1;
           var X = function (t) {
@@ -466,15 +470,23 @@
               c.lineTo(w - padR, y);
               c.stroke();
             });
-            var long = span > 864e5;
+            // left: t0 with date (no time), right: today's date
             c.textAlign = "left";
-            c.fillText(tfmt(tmin, long), padL, h - 5);
+            c.fillText("T0 · " + dmy(tmin), padL, h - 5);
             c.textAlign = "right";
-            c.fillText(tfmt(tmax, long), w - padR, h - 5);
+            c.fillText(dmy(Date.now()), w - padR, h - 5);
           }
 
           // every line grows from left to right along its own path
           var lp = cv._lp || {};
+          // selected line (click): all other lines are drawn faded
+          var sel = o.sel === undefined ? -1 : o.sel;
+          if (
+            !lines.some(function (l) {
+              return l.id === sel;
+            })
+          )
+            sel = -1;
           c.lineJoin = "round";
           c.lineCap = "round";
           lines.forEach(function (l) {
@@ -485,6 +497,7 @@
             var xlim = pr >= 1 ? Infinity : padL + pr * (w - padL - padR);
             c.strokeStyle = l.color;
             c.fillStyle = l.color;
+            c.globalAlpha = sel >= 0 && l.id !== sel ? 0.2 : 1;
             c.lineWidth = o.small ? 0.9 : 1;
             c.beginPath();
             if (l.pts.length === 1) {
@@ -507,7 +520,41 @@
               }
             }
             c.stroke();
+            c.globalAlpha = 1;
           });
+
+          // hit test for clicks on the big graph: id of the line nearest to (mx, my), or -1
+          if (!o.small) {
+            cv._hit = function (mx, my) {
+              var best = -1,
+                bd = 12; // tolerance in px
+              lines.forEach(function (l) {
+                var pr = lp[l.id];
+                if (pr === undefined) pr = cv._off ? 0 : 1;
+                if (pr <= 0) return;
+                var xlim = pr >= 1 ? Infinity : padL + pr * (w - padL - padR);
+                for (var i = 1; i < l.pts.length; i++) {
+                  var x1 = X(l.pts[i - 1][0]),
+                    y1 = Y(l.pts[i - 1][1]),
+                    x2 = X(l.pts[i][0]),
+                    y2 = Y(l.pts[i][1]);
+                  if (x1 > xlim) break;
+                  var dx = x2 - x1,
+                    dy = y2 - y1,
+                    L = dx * dx + dy * dy;
+                  var t = L
+                    ? Math.max(0, Math.min(1, ((mx - x1) * dx + (my - y1) * dy) / L))
+                    : 0;
+                  var d = Math.hypot(mx - (x1 + t * dx), my - (y1 + t * dy));
+                  if (d < bd) {
+                    bd = d;
+                    best = l.id;
+                  }
+                }
+              });
+              return best;
+            };
+          }
         }
 
         // ---------- build static parts ----------
@@ -517,6 +564,28 @@
         var tbl = document.getElementById("tbl");
         var tiersEl = document.getElementById("tiers");
         var cards = [];
+
+        // ---------- click a line in the big graph: the others fade, click the background to reset ----------
+        combo._sel = -1;
+        function setSel(id) {
+          if (combo._sel === id) return;
+          combo._sel = id;
+          if (combo._redraw) combo._redraw();
+        }
+        function hitAt(e) {
+          var r = combo.getBoundingClientRect();
+          return combo._hit ? combo._hit(e.clientX - r.left, e.clientY - r.top) : -1;
+        }
+        combo.addEventListener("click", function (e) {
+          e.stopPropagation();
+          setSel(hitAt(e)); // on a line: select it; on empty space: reset
+        });
+        combo.addEventListener("mousemove", function (e) {
+          combo.style.cursor = hitAt(e) >= 0 ? "pointer" : "";
+        });
+        document.addEventListener("click", function () {
+          setSel(-1);
+        });
 
         // ---------- visitor numbers (filled from /api/visits) ----------
         var visitorsTotal = "…";
@@ -561,6 +630,7 @@
           b.onclick = function () {
             hidden[i] = !hidden[i];
             b.classList.toggle("off", !!hidden[i]);
+            if (hidden[i] && combo._sel === i) combo._sel = -1;
             if (!hidden[i]) {
               // newly added line draws itself smoothly from left to right
               combo._lp = combo._lp || {};
@@ -847,6 +917,7 @@
                 draw(cards[i].cv, [{ pts: pts, color: COLOR, id: 0 }], {
                   max: mx,
                   small: true,
+                  t0: s.t0,
                 });
               };
               cards[i].cv._redraw();
@@ -860,7 +931,12 @@
                 });
             });
             combo._redraw = function () {
-              draw(combo, combos, { max: 1, pct: true });
+              draw(combo, combos, {
+                max: 1,
+                pct: true,
+                t0: s.t0,
+                sel: combo._sel,
+              });
             };
             combo._redraw();
           }
@@ -926,6 +1002,7 @@
                 var on = e.isIntersecting;
                 e.target.classList.toggle("show", on);
                 sweep(e.target, on);
+                if (!on && e.target.contains(combo)) setSel(-1);
               });
             },
             { threshold: 0.35 },

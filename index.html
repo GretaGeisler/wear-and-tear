@@ -212,7 +212,7 @@
       scroll-snap-stop: always;
     }
 
-    
+
 
     /* =========================================
        MOBILE
@@ -225,7 +225,7 @@
 @media (max-width: 700px) {
 
   h1 {
-    font-size: clamp(26px, 9.5vw, 48px);
+    font-size: clamp(26px, 9.5vw, 42px);
   }
 
   #list li a {
@@ -304,6 +304,125 @@
     font-size: clamp(11px, 3.2vw, 14px);
     letter-spacing: 0.08em;
   }
+}
+
+
+/* =========================================
+   LAST SCREEN – "WHY ARE WE SHOWCASING YOUR TRACES?"
+   =========================================
+   Mittig ein Satz (42px). Beim Hover liegt hinter den Buchstaben dasselbe Bild-Combo wie auf der Unterseite
+   (cables + data-center, per Exclusion auf --why-bg gemischt). Die Bilder sind nur INNERHALB der Buchstaben
+   sichtbar. Sie sind so ausgerichtet, als lägen sie als Vollbild (cover) hinter der Seite.
+
+   Klick: Das Bild wächst aus den Buchstaben heraus, bis es den ganzen Screen füllt, dann öffnet sich
+   /your-traces-stay.html (dort steht das Bild-Combo schon da und der Text blendet ein).
+
+   Bilder:       data-imgs="..." am Link (unten im HTML), kommagetrennt, UNTERES Bild zuerst
+   Schriftgröße: --why-size
+   Grundfarbe:   --why-bg (muss zur --bg der Unterseite passen, dort #676767)
+*/
+
+.hero-why {
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+
+.why-link {
+  --why-size: 42px;
+  --why-fade: 1.2s;               /* wie schnell das Bild in die Buchstaben einblendet */
+  --why-bg: #676767;              /* gleiche Farbe wie --bg auf traces.html */
+
+  position: relative;
+  display: inline-block;
+
+  font-family: "Times New Roman", Times, serif;
+  font-size: var(--why-size);
+  line-height: 1.12;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: center;
+  text-decoration: none;
+  color: var(--fg);
+  cursor: pointer;
+
+  /* baut sich wie die anderen Screens auf (intro.js setzt .show am Screen) */
+  opacity: 0;
+  transition: opacity var(--fade, 1.4s) cubic-bezier(0.33, 0, 0.2, 1);
+}
+
+.hero-why.show .why-link {
+  opacity: 1;
+}
+
+.why-base {
+  display: block;
+}
+
+/* zweite Kopie des Satzes, nur mit dem Bild-Combo gefüllt */
+.why-img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+
+  /* Bilder werden per JS gesetzt (zwei Ebenen) und mit Exclusion auf die Grundfarbe gemischt */
+  background-color: var(--why-bg);
+  background-blend-mode: exclusion, exclusion;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  text-shadow: none;
+
+  opacity: 0;
+  transition: opacity var(--why-fade) ease;
+}
+
+/* nur wenn die Bilder wirklich geladen sind (sonst bleibt die schwarze Schrift einfach stehen) */
+.why-link.has-img:hover .why-img,
+.why-link.has-img:focus-visible .why-img {
+  opacity: 1;
+}
+
+/* Handy / Touch: kein Hover, das Bild blendet langsam ein, sobald der Screen sichtbar ist */
+@media (hover: none) {
+  .hero-why.show .why-link.has-img .why-img {
+    opacity: 1;
+    transition-duration: 2.4s;
+    transition-delay: 1.2s;
+  }
+}
+
+@media (max-width: 700px) {
+  .why-link {
+    --why-size: clamp(20px, 7vw, 34px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .why-link,
+  .why-img {
+    transition: none;
+  }
+}
+
+/* ---- Klick-Übergang (wird von JS erzeugt) ---- */
+
+/* Vollbild-Ebene mit demselben Bild-Combo. Eine wachsende, weiche Maske (per JS) blendet sie
+   vom Text aus immer weiter ein, bis die alte Schrift ganz überdeckt ist */
+.why-reveal {
+  position: fixed;
+  inset: 0;
+  z-index: 9997;
+  pointer-events: none;
+  background-blend-mode: exclusion, exclusion;
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: center;
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 0, transparent 100%);
+  mask-image: radial-gradient(circle at 50% 50%, transparent 0, transparent 100%);
 }
 
   </style>
@@ -426,7 +545,7 @@
 
 
     <!-- LIST SCREEN -->
-  
+
 
 <!-- LIST SCREEN: same rows as on the sub-pages, every title filled in -->
 <div id="list" class="hero-index">
@@ -450,6 +569,17 @@
 
   <span class="index-item">(07)</span>
   <a class="index-item" href="/List/defective.html">Defective</a>
+</div>
+
+
+<!-- LAST SCREEN: opens the sub-page "your traces stay".
+     Beim Hover liegt das Bild-Combo (data-imgs, unteres Bild zuerst) hinter den Buchstaben.
+     Dieselben Bilder wie auf traces.html: cables unten, data-center darüber. -->
+<div id="why" class="hero-index hero-why">
+  <a class="why-link" href="/your-traces-stay.html" data-imgs="/img/cables.png,/img/data-center.png">
+    <span class="why-base">WHY ARE WE SHOWCASING<br>YOUR TRACES?</span>
+    <span class="why-img" aria-hidden="true">WHY ARE WE SHOWCASING<br>YOUR TRACES?</span>
+  </a>
 </div>
 
   </div>
@@ -590,6 +720,156 @@
     }, { threshold: 0.35 }).observe(list);
   })();
 </script>
+
+
+<!-- LAST SCREEN: Bild-Combo hinter die Buchstaben legen + Klick-Übergang -->
+<script>
+(function () {
+  var link = document.querySelector(".why-link");
+  if (!link) return;
+  var over = link.querySelector(".why-img");
+  var srcs = (link.getAttribute("data-imgs") || "")
+    .split(",")
+    .map(function (s) { return s.trim(); })
+    .filter(Boolean);
+  if (!over || !srcs.length) return;
+
+  /* In CSS liegt das ERSTE Bild einer Liste oben. data-imgs steht "unten zuerst",
+     deshalb hier umdrehen: layers[0] = oberstes Bild (data-center), danach cables. */
+  var layers = srcs.slice().reverse();
+  var sizes = [];
+  var ready = false, busy = false, raf = 0;
+
+  /* Jedes Bild liegt so, als wäre es ein Vollbild (cover) hinter der ganzen Seite. Die Buchstaben zeigen genau
+     den Teil, der an ihrer Stelle liegt. r = Rechteck des Elements (bei Skalierung 1), s = aktuelle Skalierung:
+     Bei s > 1 wird die Bildgröße und -position gegengerechnet, damit das Bild ortsfest bleibt,
+     während die Buchstaben darüber wachsen. */
+  function fit(el, r, s) {
+    var vw = innerWidth, vh = innerHeight;
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var size = [], pos = [];
+    sizes.forEach(function (d) {
+      var k = Math.max(vw / d.w, vh / d.h), sw = d.w * k, sh = d.h * k;
+      var x0 = (vw - sw) / 2, y0 = (vh - sh) / 2;
+      size.push((sw / s) + "px " + (sh / s) + "px");
+      pos.push((r.width / 2 + (x0 - cx) / s) + "px " + (r.height / 2 + (y0 - cy) / s) + "px");
+    });
+    el.style.backgroundSize = size.join(", ");
+    el.style.backgroundPosition = pos.join(", ");
+  }
+
+  function place() {
+    if (!ready || busy) return;
+    fit(over, over.getBoundingClientRect(), 1);
+  }
+  function soon() {
+    if (!raf) raf = requestAnimationFrame(function () { raf = 0; place(); });
+  }
+
+  function urls() {
+    return layers.map(function (u) { return 'url("' + u + '")'; }).join(", ");
+  }
+
+  /* beide Bilder laden; erst wenn alle da sind, gibt es den Hover-Effekt */
+  var loaded = 0;
+  layers.forEach(function (src, i) {
+    var im = new Image();
+    im.onload = function () {
+      sizes[i] = { w: im.naturalWidth, h: im.naturalHeight };
+      if (++loaded === layers.length) {
+        over.style.backgroundImage = urls();
+        ready = true;
+        place();
+        link.classList.add("has-img");
+      }
+    };
+    im.onerror = function () { /* Bild fehlt: Hover bleibt ohne Effekt, die Schrift bleibt schwarz */ };
+    im.src = src;
+  });
+
+  addEventListener("scroll", soon, { passive: true });
+  addEventListener("resize", soon);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(soon);
+
+  /* ---------- Klick: Bild wächst aus den Buchstaben heraus ---------- */
+
+  function ease(x) {
+    return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  }
+
+  function go(href) {
+    busy = true;
+
+    /* traces.html weiß dadurch, dass das Bild-Combo sofort stehen soll (kein Einblenden) */
+    try { sessionStorage.setItem("wt-from-why", String(Date.now())); } catch (e) {}
+
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      location.href = href;
+      return;
+    }
+
+    var r = link.getBoundingClientRect();
+    var bgc = getComputedStyle(link).getPropertyValue("--why-bg").trim() || "#676767";
+    var vw = innerWidth, vh = innerHeight;
+
+    /* Mittelpunkt der Schrift: von hier aus breitet sich das Bild aus */
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+
+    /* Vollbild-Ebene mit demselben Bild-Combo wie in den Buchstaben (gleiche Position, ortsfest).
+       Sie wird von einer weichen Maske freigegeben, die vom Text aus nach außen wächst.
+       Die Schrift selbst bleibt unverändert und wird nach und nach vom Bild überdeckt. */
+    var reveal = document.createElement("div");
+    reveal.className = "why-reveal";
+    reveal.style.backgroundImage = urls();
+    reveal.style.backgroundColor = bgc;
+    document.body.appendChild(reveal);
+
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+
+    var T = 1800;                                   /* Dauer in ms */
+    var F = Math.max(vw, vh) * 0.25;                /* Weichheit des Rands in px */
+    var far = Math.max(
+      Math.hypot(cx, cy), Math.hypot(vw - cx, cy),
+      Math.hypot(cx, vh - cy), Math.hypot(vw - cx, vh - cy)
+    );                                              /* Abstand zur am weitesten entfernten Ecke */
+    var t0 = performance.now();
+
+    function frame(now) {
+      var p = Math.min(1, (now - t0) / T);
+      var R = -F + (far + F) * ease(p);             /* Radius des voll sichtbaren Bereichs */
+      var m = "radial-gradient(circle at " + cx + "px " + cy + "px, #000 " + R + "px, transparent " + (R + F) + "px)";
+      reveal.style.webkitMaskImage = m;
+      reveal.style.maskImage = m;
+      if (p < 1) requestAnimationFrame(frame);
+      else location.href = href;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  link.addEventListener("click", function (e) {
+    if (busy) { e.preventDefault(); return; }
+    if (!ready) return;   /* Bilder fehlen: ganz normal weiterleiten */
+    if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    go(link.href);
+  });
+
+  /* Zurück-Button (Seite kommt aus dem Cache): Übergang wieder aufräumen */
+  addEventListener("pageshow", function (e) {
+    if (!e.persisted) return;
+    busy = false;
+    Array.prototype.forEach.call(document.querySelectorAll(".why-reveal, .why-fly"), function (n) {
+      n.parentNode.removeChild(n);
+    });
+    link.style.visibility = "";
+    document.documentElement.style.overflow = "";
+    document.body.style.overflow = "";
+    place();
+  });
+})();
+</script>
+
 
 <script>
 (function () {
