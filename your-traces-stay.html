@@ -40,8 +40,11 @@
 
       .fx-img {
         position: fixed;
-        inset: 0;
-        /* z-index steht pro Bild weiter unten (#fx-cables / #fx-datacenter) */
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100vh;
+        height: 100lvh; /* feste Höhe: ändert sich nicht, wenn die Adressleiste ein-/ausfährt */        /* z-index steht pro Bild weiter unten (#fx-cables / #fx-datacenter) */
         pointer-events: none;
 
         background-size: cover;
@@ -145,6 +148,9 @@
         height: 0;
       }
 
+            .textblock .blank {
+        display: block;
+      }
       .textblock:not(.ready) {
         visibility: hidden;
       }
@@ -241,15 +247,15 @@
       <section class="traces-sec" id="t3">
         <div class="textblock" data-manual>
           <p>
-            By showcasing the traces of this site's users, I want to
-            challenge the perception that digital actions are immaterial or
+            By showcasing the traces of this site's users, <br class="m">I want to
+            challenge the perception that digital <br class="m">actions are immaterial or
             disappear without consequence. <br />They document our presence, our
-            behaviour and the time we spend within digital environments.
-            <br />We tend to forget that our digital lives leave something
-            behind. <br />By making these traces visible, this project
-            invites users to become aware of their own digital
-            footprint, not only as a collection of data, <br />but as evidence
-            of their physical presence in a supposedly immaterial world.
+            behaviour <br class="m">and the time we spend within digital environments.
+            <br />We tend to forget that our digital <br class="m">lives leave something
+            behind. <br />By making these traces visible, this project<br class="m">
+            invites users to become aware <br class="m">of their own digital
+            footprint, <br class="m">not only as a collection of data, <br />but as evidence
+            of their physical presence <br class="m">in a supposedly immaterial world.
           </p>
         </div>
       </section>
@@ -258,13 +264,13 @@
       <section class="traces-sec" id="t4">
         <div class="textblock" data-manual>
           <p>
-            But where do these traces go once they leave our screens?
-            <br />Every click, search, upload and interaction generates
-            data that needs to be processed, transmitted and stored.
-            <br />Behind the seemingly weightless experience of the
-            internet lies a vast physical infrastructure: <br />cables, servers,
-            networks and data centres
-            that operate continuously to keep our digital world running.
+            But where do these traces go <br class="m">once they leave our screens?
+            <br />Every click, search, upload and interaction <br class="m">generates
+            data that needs to be <br class="m">processed, transmitted and stored.
+            <br />Behind the seemingly weightless experience <br class="m">of the
+            internet lies a <br class="m">vast physical infrastructure: <br />cables, servers,
+            networks and data centres<br class="m">
+            that operate continuously to <br class="m">keep our digital world running.
           </p>
         </div>
       </section>
@@ -274,7 +280,7 @@
         <div class="textblock" data-manual>
           <p>
             The digital world is not immaterial.<br />It depends on physical
-            resources, enormous amounts of energy and increasingly
+            resources, <br class="m">enormous amounts of energy and <br class="m">increasingly
             large quantities of water.
           </p>
         </div>
@@ -468,11 +474,13 @@
                   tmp.textContent.trim().split(/\s+/).filter(Boolean),
                 );
               });
-            var lines = [];
-            if (manual) {
-              lines = segs.filter(function (sg) {
-                return sg.length;
-              });
+                        if (manual) {
+              // zwei <br> hintereinander = eine Leerzeile (am Anfang / Ende ignoriert)
+              var s0 = 0,
+                s1 = segs.length - 1;
+              while (s0 <= s1 && !segs[s0].length) s0++;
+              while (s1 >= s0 && !segs[s1].length) s1--;
+              lines = segs.slice(s0, s1 + 1);
             } else {
               p.textContent = "";
               var items = [];
@@ -496,7 +504,14 @@
               });
             }
             p.textContent = "";
-            lines.forEach(function (toks) {
+                        lines.forEach(function (toks) {
+              if (!toks.length) {
+                var blank = document.createElement("span");
+                blank.className = "blank";
+                blank.innerHTML = "&nbsp;";
+                p.appendChild(blank);
+                return;
+              }
               var l = document.createElement("span");
               l.className = "line";
               l.style.setProperty("--i", idx++);
