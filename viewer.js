@@ -451,7 +451,7 @@
     arcSec.className = "dsec";
     arcSec.id = "arcsec";
     arcSec.innerHTML =
-      '<h2>State archive</h2><p class="sub" id="arcsrc"></p><table><thead><tr><th class="no">No.</th><th class="me">Date / time</th><th>Wear</th><th>Ghosts</th><th>Energy</th><th>Stored</th><th>CO₂</th></tr></thead><tbody id="varc"></tbody></table>';
+      '<h2>State archive</h2><p class="sub" id="arcsrc"></p><table><thead><tr><th class="no">No.</th><th class="me">Date / time</th><th>Wear</th><th>Energy</th><th>Stored</th><th>CO₂</th></tr></thead><tbody id="varc"></tbody></table>';
     var tb = document.getElementById("tblsec");
     if (tb && tb.parentNode) tb.parentNode.insertBefore(arcSec, tb);
     else wrap.appendChild(arcSec);
@@ -958,8 +958,7 @@
           "</span></td><td>" +
           nf(s.wear, 2) +
           " %</td><td>" +
-          nf(s.gh, 0) +
-          "</td><td>" +
+
           nf(s.wh, 3) +
           " Wh</td><td>" +
           nf(s.st, 1) +
