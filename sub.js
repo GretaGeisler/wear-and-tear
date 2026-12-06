@@ -13,10 +13,11 @@
 // - LINKS: hover the number (or the letter) of any other row and the letter writes itself out
 //   into the whole word, letter by letter. The word is a link to that sub-page.
 //   (touch: first tap on the number writes the word, second tap opens the page)
-// - going to another sub-page: the page stays, the colour of the target page (read from its "--bg")
-//   rises slowly from the bottom to the top with a soft gradient edge, then the page opens
-//   (see BG_MS / BG_SOFT / COLORS). The rows (01) ... (07) do not build up again on the new page,
-//   they are simply there and show its state. The picture fades over to the new one in the same time.
+// - going to another sub-page: the colour of the target page (read from its "--bg") rises slowly from
+//   the bottom to the top with a soft gradient edge, and AT THE SAME TIME everything on the page fades
+//   out with its opacity (rows, text, picture, burn-in, corner info). When only the colour is left on
+//   the screen, the new page opens (see BG_MS / BG_SOFT / FADE_SHARE / COLORS). On the new page
+//   everything fades in again (rows build up, picture fades in) while the colour veil lifts (VT_MS).
 // - adds a centred picture, rotated by 90 degrees and cropped to the same 3:2 landscape frame (about 900 x 600 px),
 //   fixed to the screen (only the text scrolls), blend mode difference at 50 %.
 //   default file /img/<page>.jpg, or set data-img="/img/other.jpg" on .sub-index
@@ -27,8 +28,24 @@
   var hero = document.querySelector(".sub-index");
   if (!hero) return;
 
-  var SLUGS = ["pristine", "settled", "patina", "worn", "weathered", "neglected", "defective"];
-  var WORDS = ["Pristine", "Settled", "Patina", "Worn", "Weathered", "Neglected", "Defective"];
+  var SLUGS = [
+    "pristine",
+    "settled",
+    "patina",
+    "worn",
+    "weathered",
+    "neglected",
+    "defective",
+  ];
+  var WORDS = [
+    "Pristine",
+    "Settled",
+    "Patina",
+    "Worn",
+    "Weathered",
+    "Neglected",
+    "Defective",
+  ];
   var CODES = ["P", "S", "P", "W", "W", "N", "D"];
   var GAP = 0.18; // seconds between two rows when they build up
 
@@ -49,13 +66,13 @@
   var BG_EASE = "cubic-bezier(.5,0,.3,1)"; // easing: slow start, smooth middle, slow end
   var VT_MS = 1800; // ms the browser blends the old and the new page when the new one opens (hides the reload; longer = softer)
   var VT_EASE = "cubic-bezier(.4,0,.2,1)"; // easing of that blend (keep VT_MS the same as animation-duration in style.css)
-  var TEXT_FADE = 0.6; // the description text of this page fades out within this share of BG_MS (0.6 = 60 %)
+  var FADE_SHARE = 0.85; // everything on the page has faded out within this share of BG_MS (0.85 = 85 %), so the last part shows only the colour
   // The colour of every target page is read automatically from its own "--bg: #xxxxxx;".
   // If you want to set one yourself (or a page has no --bg), put it here, e.g. { settled: "#6a6a6a" }
   var COLORS = {};
 
-  // coming from another sub-page through the colour change: the rows (01) ... (07) do NOT build up
-  // again, they are simply there and show the state of this page
+  // coming from another sub-page through the colour change: remember it, so the browser blends the
+  // plain colour of the old page into this one (see pagereveal below); everything here fades in normally
   var ARRIVE_KEY = "wt_sub_arrive";
   var arrived = false;
   try {
@@ -71,7 +88,11 @@
     return DIR + SLUGS[i] + EXT;
   }
 
-  var slug = location.pathname.split("/").pop().replace(/\.html$/, "").toLowerCase();
+  var slug = location.pathname
+    .split("/")
+    .pop()
+    .replace(/\.html$/, "")
+    .toLowerCase();
   var cur = SLUGS.indexOf(slug);
   if (cur < 0) cur = +hero.getAttribute("data-current") - 1;
   if (!(cur >= 0)) cur = 0;
@@ -132,13 +153,9 @@
 
   var t = 0;
   parts.forEach(function (p) {
-    p.style.setProperty("--d", (arrived ? 0 : t).toFixed(2) + "s");
+    p.style.setProperty("--d", t.toFixed(2) + "s");
     t += GAP;
   });
-  if (arrived) {
-    hero.classList.add("sub-arrived");
-    hero.style.setProperty("--fade", "0.01s");
-  }
 
   // ---- links: number / letter hover -> the word writes itself out ----
   var st = document.createElement("style");
@@ -152,18 +169,21 @@
     ".sub-link.open .sub-rest{pointer-events:auto}" +
     ".sub-rest span{display:inline-block;opacity:0;transition:opacity .2s ease;transition-delay:0s}" +
     ".sub-link.open .sub-rest span{opacity:1;" +
-    "transition:opacity " + LETTER_FADE + "s ease;transition-delay:calc(var(--k) * " + LETTER_MS + "ms)}" +
+    "transition:opacity " +
+    LETTER_FADE +
+    "s ease;transition-delay:calc(var(--k) * " +
+    LETTER_MS +
+    "ms)}" +
     /* PUSH = false: the word sits next to the letter and moves nothing */
     ".sub-nopush .sub-first{position:relative;display:inline-block}" +
     ".sub-nopush .sub-rest{position:absolute;left:100%;top:0;max-width:none!important;overflow:visible}" +
-    /* arrived from another sub-page: the rows are there at once, no build-up */
-    ".sub-index.sub-arrived .index-item{transition-duration:0s!important;transition-delay:0s!important;" +
-    "animation-duration:.01s!important;animation-delay:0s!important}" +
     "@media(prefers-reduced-motion:reduce){.sub-rest,.sub-rest span{transition:none!important}}";
   document.head.appendChild(st);
   if (!PUSH) hero.classList.add("sub-nopush");
 
-  var canHover = window.matchMedia ? window.matchMedia("(hover: hover)").matches : true;
+  var canHover = window.matchMedia
+    ? window.matchMedia("(hover: hover)").matches
+    : true;
   var openIdx = -1,
     closeTimer = null;
 
@@ -173,7 +193,10 @@
     var r = a.querySelector(".sub-rest");
     if (!r) return;
     if (on) {
-      r.style.transitionDuration = ((r.children.length * LETTER_MS) / 1000 + LETTER_FADE * 0.5).toFixed(2) + "s";
+      r.style.transitionDuration =
+        ((r.children.length * LETTER_MS) / 1000 + LETTER_FADE * 0.5).toFixed(
+          2,
+        ) + "s";
       r.style.maxWidth = r.scrollWidth + 4 + "px";
     } else {
       r.style.transitionDuration = ".35s";
@@ -201,7 +224,9 @@
   }
 
   // ---- smooth background change on the way to another sub-page ----
-  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var reduce =
+    window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // Smooth page change without the "reload flash": the browser blends the old page into the new one
   // (View Transitions, Chrome / Edge / Safari 18.2+; other browsers just open the page).
@@ -209,8 +234,14 @@
   var vt = document.createElement("style");
   vt.textContent =
     "@view-transition{navigation:auto}" +
-    "::view-transition-group(root){animation-duration:" + VT_MS + "ms;animation-timing-function:" + VT_EASE + "}" +
-    "::view-transition-old(root),::view-transition-new(root){animation-timing-function:" + VT_EASE + "}";
+    "::view-transition-group(root){animation-duration:" +
+    VT_MS +
+    "ms;animation-timing-function:" +
+    VT_EASE +
+    "}" +
+    "::view-transition-old(root),::view-transition-new(root){animation-timing-function:" +
+    VT_EASE +
+    "}";
   document.head.appendChild(vt);
   // only blend when we come through the colour change; every other page change stays as it was
   window.addEventListener("pageswap", function (e) {
@@ -237,77 +268,84 @@
     if (!cs || cs === "transparent" || /,\s*0\)$/.test(cs))
       cs = getComputedStyle(document.documentElement).backgroundColor;
     // the old colour is now painted by <html>, the body is see-through, so the layer shows above it
-    saved = { h: document.documentElement.style.getPropertyValue("background-color") };
-    document.documentElement.style.setProperty("background-color", cs, "important");
+    saved = {
+      h: document.documentElement.style.getPropertyValue("background-color"),
+    };
+    document.documentElement.style.setProperty(
+      "background-color",
+      cs,
+      "important",
+    );
     document.documentElement.classList.add("sub-wiping");
-    if (DEBUG) console.log("[sub] wipe from", cs, "to", color, "for", BG_MS, "ms");
+    if (DEBUG)
+      console.log("[sub] wipe from", cs, "to", color, "for", BG_MS, "ms");
     var mask =
       "linear-gradient(to bottom,rgba(0,0,0,0) 0," +
-      "rgba(0,0,0,.06) " + Math.round(S * 0.2) + "px," +
-      "rgba(0,0,0,.3) " + Math.round(S * 0.45) + "px," +
-      "rgba(0,0,0,.72) " + Math.round(S * 0.75) + "px," +
-      "#000 " + S + "px)";
+      "rgba(0,0,0,.06) " +
+      Math.round(S * 0.2) +
+      "px," +
+      "rgba(0,0,0,.3) " +
+      Math.round(S * 0.45) +
+      "px," +
+      "rgba(0,0,0,.72) " +
+      Math.round(S * 0.75) +
+      "px," +
+      "#000 " +
+      S +
+      "px)";
     var el = document.createElement("div");
     el.setAttribute("aria-hidden", "true");
     el.style.cssText =
-      "position:fixed;left:0;top:0;width:100%;height:" + (H + S) + "px;z-index:-1;pointer-events:none;" +
-      "background:" + color + ";will-change:transform;" +
-      "transform:translate3d(0," + H + "px,0);-webkit-mask-image:" + mask + ";mask-image:" + mask;
+      "position:fixed;left:0;top:0;width:100%;height:" +
+      (H + S) +
+      "px;z-index:-1;pointer-events:none;" +
+      "background:" +
+      color +
+      ";will-change:transform;" +
+      "transform:translate3d(0," +
+      H +
+      "px,0);-webkit-mask-image:" +
+      mask +
+      ";mask-image:" +
+      mask;
     document.body.insertBefore(el, document.body.firstChild);
     wipeEl = el;
     void el.offsetHeight; // make sure the start position is applied before it moves
     el.style.transition = "transform " + BG_MS + "ms " + BG_EASE;
     el.style.transform = "translate3d(0," + -S + "px,0)";
   }
-  // pictures: the picture of the target page fades in while the colour rises, the picture of this
-  // page (and its burn-in) fades out. On the new page the picture is simply there (no fade again).
-  var fadeEl = null,
-    faded = []; // the description text blocks that fade out
-  function crossfade(info) {
-    if (!base || !base.wrap.parentNode) return; // this page has no picture
-    var tr = "opacity " + BG_MS + "ms ease";
-    var w = document.createElement("div");
-    w.className = "sub-img sub-base";
-    var fr = document.createElement("div");
-    fr.className = "sub-frame";
-    var im = new Image();
-    im.alt = "";
-    im.src = info.img;
-    fr.appendChild(im);
-    w.appendChild(fr);
-    w.style.transition = tr;
-    base.wrap.parentNode.insertBefore(w, base.wrap);
-    fadeEl = w;
-    void w.offsetHeight;
-    w.classList.add("on"); // fades in to its normal look
-    base.wrap.style.transition = tr;
-    base.wrap.style.opacity = "0";
-    burn.wrap.style.transition = tr;
-    burn.wrap.style.opacity = "0";
-    // the description text of this page fades out too (the new page brings its own), so nothing
-    // is swapped abruptly when the new page opens. The rows (01) ... (07) stay.
-    var stg = document.getElementById("stage");
-    if (stg)
-      Array.prototype.forEach.call(stg.children, function (c) {
-        if (c === hero || c.contains(hero)) return;
-        c.style.transition = "opacity " + Math.round(BG_MS * TEXT_FADE) + "ms ease";
-        c.style.opacity = "0";
-        faded.push(c);
+  // everything on the page (rows, text, picture, burn-in, corner info, buttons) fades out with its
+  // opacity while the colour rises. Every direct child of <body> fades as a whole, except the colour
+  // layer itself. FADE_SHARE: the fade is finished a little before the colour reaches the top, so for a
+  // moment only the colour is on the screen - that is when the new page opens.
+  var outEls = [];
+  function fadeOutAll() {
+    var tr = "opacity " + Math.round(BG_MS * FADE_SHARE) + "ms ease";
+    Array.prototype.forEach.call(document.body.children, function (c) {
+      if (
+        c === wipeEl ||
+        /^(SCRIPT|STYLE|LINK|TEMPLATE|NOSCRIPT)$/.test(c.tagName)
+      )
+        return;
+      outEls.push({
+        el: c,
+        o: c.style.getPropertyValue("opacity"),
+        op: c.style.getPropertyPriority("opacity"),
+        t: c.style.getPropertyValue("transition"),
+        tp: c.style.getPropertyPriority("transition"),
       });
+      c.style.setProperty("transition", tr, "important");
+      c.style.setProperty("opacity", "0", "important");
+    });
   }
   function unfade() {
-    faded.forEach(function (c) {
-      c.style.transition = "";
-      c.style.opacity = "";
+    outEls.forEach(function (r) {
+      if (r.t) r.el.style.setProperty("transition", r.t, r.tp);
+      else r.el.style.removeProperty("transition");
+      if (r.o) r.el.style.setProperty("opacity", r.o, r.op);
+      else r.el.style.removeProperty("opacity");
     });
-    faded = [];
-    if (fadeEl && fadeEl.parentNode) fadeEl.parentNode.removeChild(fadeEl);
-    fadeEl = null;
-    if (base && base.wrap) {
-      base.wrap.style.transition = "";
-      base.wrap.style.opacity = "";
-    }
-    if (burn && burn.wrap) burn.wrap.style.transition = "";
+    outEls = [];
   }
   function unwipe() {
     unfade();
@@ -315,7 +353,8 @@
     wipeEl = null;
     document.documentElement.classList.remove("sub-wiping");
     if (saved) {
-      if (saved.h) document.documentElement.style.setProperty("background-color", saved.h);
+      if (saved.h)
+        document.documentElement.style.setProperty("background-color", saved.h);
       else document.documentElement.style.removeProperty("background-color");
       saved = null;
     }
@@ -325,7 +364,10 @@
   // and its picture (its data-img, or /img/<page>.jpg)
   var infoCache = {};
   function infoOf(i) {
-    var fallback = { color: COLORS[SLUGS[i]] || null, img: "/img/" + SLUGS[i] + ".jpg" };
+    var fallback = {
+      color: COLORS[SLUGS[i]] || null,
+      img: "/img/" + SLUGS[i] + ".jpg",
+    };
     if (!window.fetch) return Promise.resolve(fallback);
     if (!infoCache[i])
       infoCache[i] = fetch(hrefOf(i), { credentials: "same-origin" })
@@ -333,9 +375,14 @@
           return r.ok ? r.text() : "";
         })
         .then(function (html) {
-          var m = /--bg\s*:\s*(#[0-9a-fA-F]{3,8}|(?:rgb|hsl)a?\([^)]*\))/.exec(html);
+          var m = /--bg\s*:\s*(#[0-9a-fA-F]{3,8}|(?:rgb|hsl)a?\([^)]*\))/.exec(
+            html,
+          );
           var d = /data-img\s*=\s*["']([^"']+)["']/.exec(html);
-          return { color: COLORS[SLUGS[i]] || (m ? m[1] : null), img: d ? d[1] : fallback.img };
+          return {
+            color: COLORS[SLUGS[i]] || (m ? m[1] : null),
+            img: d ? d[1] : fallback.img,
+          };
         })
         .catch(function () {
           return fallback;
@@ -371,7 +418,8 @@
   var leaving = false;
   function go(i, e) {
     if (e) {
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button > 0) return; // new tab etc.: normal link
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button > 0)
+        return; // new tab etc.: normal link
       e.preventDefault();
     }
     if (leaving) return;
@@ -390,13 +438,17 @@
     infoOf(i).then(function (info) {
       if (!info.color) {
         // no colour found for that page: it opens without the colour change
-        console.warn("[sub] no '--bg: #xxxxxx;' found in " + hrefOf(i) + " - set it in COLORS (sub.js)");
+        console.warn(
+          "[sub] no '--bg: #xxxxxx;' found in " +
+            hrefOf(i) +
+            " - set it in COLORS (sub.js)",
+        );
         return nav();
       }
       loadImg(info.img).then(function () {
-        wipe(info.color); // the colour rises from the bottom, the text stays
-        crossfade(info); // the picture fades over to the new one
-        setTimeout(nav, BG_MS + 150);
+        wipe(info.color); // the colour rises from the bottom ...
+        fadeOutAll(); // ... and at the same time everything fades out
+        setTimeout(nav, BG_MS + 150); // only the colour is left: now the new page opens
       });
     });
   }
@@ -409,7 +461,7 @@
         console.log("[sub] page " + i + " (" + SLUGS[i] + "):", info);
         if (info.color) {
           wipe(info.color);
-          crossfade(info);
+          fadeOutAll();
         }
         return info;
       });
@@ -469,7 +521,6 @@
     frame.className = "sub-frame";
     var im = new Image();
     im.alt = "";
-    if (arrived) im.decoding = "sync"; // coming through the colour change: no late pop-in
     im.src = src;
     frame.appendChild(im);
     wrap.appendChild(frame);
@@ -479,13 +530,6 @@
 
   var base = layer("sub-base");
   var burn = layer("sub-burn");
-  if (arrived) {
-    // coming through the colour change: the picture was already fading in on the other page, so here
-    // it is simply there (no second fade)
-    base.wrap.style.transition = "none";
-    base.wrap.classList.add("on");
-  }
-
   base.img.onload = function () {
     base.wrap.classList.add("on");
   };
@@ -497,6 +541,41 @@
 
   // burn-in: strength of the screen layer follows how often the page has stood still
   var BURN_MAX = 0.55; // opacity of the screen layer when fully burnt in
+
+  // look of the burn-in picture (as in Figma): blend mode screen (set in style.css), contrast 200 %,
+  // shadows fully dark, highlights fully light -> abstract, hard-edged shapes instead of a photo
+  var BURN_CONTRAST = 3; // 2 = 200 %, 1 = unchanged
+  // tone curve from dark (left) to light (right): flat ends = shadows pure black, highlights pure white,
+  // the middle is pushed apart. Steeper / flatter ends = harder / softer. "" = only the contrast
+  var BURN_CURVE = "0 0 0.02 0.12 0.5 0.88 0.98 1 1";
+  if (BURN_CURVE) {
+    var tv = ' tableValues="' + BURN_CURVE + '"';
+    document.body.insertAdjacentHTML(
+      "afterbegin",
+      '<svg width="0" height="0" style="position:absolute" aria-hidden="true">' +
+        '<filter id="wt-burn-levels" color-interpolation-filters="sRGB"><feComponentTransfer>' +
+        '<feFuncR type="table"' +
+        tv +
+        "/>" +
+        '<feFuncG type="table"' +
+        tv +
+        "/>" +
+        '<feFuncB type="table"' +
+        tv +
+        "/>" +
+        "</feComponentTransfer></filter></svg>",
+    );
+  }
+  // inline + important, so it wins over any filter in style.css; subsnap.js copies this filter
+  // into its screenshots, so the archive frames show the same look
+  burn.img.style.setProperty(
+    "filter",
+    "contrast(" +
+      BURN_CONTRAST +
+      ")" +
+      (BURN_CURVE ? " url(#wt-burn-levels)" : ""),
+    "important",
+  );
   if (window.WT_BURN && WT_BURN.image) {
     WT_BURN.image("i:" + slug, function (w) {
       burn.wrap.style.opacity = (w * BURN_MAX).toFixed(3);
@@ -508,7 +587,7 @@
       hero.classList.add("show");
     }, 300);
   }
-  if (arrived) hero.classList.add("show");
-  else if (document.fonts && document.fonts.ready) document.fonts.ready.then(showHero);
+  if (document.fonts && document.fonts.ready)
+    document.fonts.ready.then(showHero);
   else showHero();
 })();

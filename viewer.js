@@ -167,7 +167,7 @@
     "}" +
     /* Index-Bereich: aller Text wie .textblock der Subpages, Überschriften in derselben Größe, keine Ziffern/Rahmen */
     "#tblsec,#tblsec *,.dsec,.dsec *,#list,#list *,#stage h2,#stage .sub,#stage .note,#stage ol.tiers,#stage table,#stage th,#stage td{" +
-    "font:400 " +
+    "font:300 " +
     THEME.textSize +
     "px/1.25 'Times New Roman',Times,serif!important;" +
     "letter-spacing:0!important;text-transform:uppercase!important;text-align:left!important;" +

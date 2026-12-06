@@ -25,6 +25,7 @@
   var HEAT_MS = 3000; // ms until that extra strength has faded (higher = stays visible longer)
   var BLOB_R = 13; // touch: size (radius in px) of the fingertip smudge that a tap burns in
   var BURN_UNIT = "word"; // what burns in when you click / rest on text: "word" or "line"
+  var BURN_GRAPHS = true; // false = graphs (canvas) never burn in, and graph burns that already exist are no longer shown
   var PUSH_MS = 1000; // how often your traces are sent to the server
   var PULL_MS = 1000; // how often the traces of the others are fetched (= how "live" it is)
   var STILL_MS = 400; // mouse must rest this long before it starts to burn in
@@ -44,7 +45,8 @@
   var SEL =
     window.WT_SEL ||
     "h1,h2,h3,h4,h5,h6,p,blockquote,figcaption,#list a,.text," +
-    "td,th,ol.tiers li,.val,.pct,.legend button,canvas,[data-burn]";
+      "td,th,ol.tiers li,.val,.pct,.legend button,canvas,[data-burn]";
+  if (!BURN_GRAPHS) SEL = SEL.replace(/(^|,)canvas(?=,|$)/, "");
   var API = window.WT_API || "/api/visits";
   var PAGE =
     location.pathname.replace(/index\.html$/, "").replace(/\.html$/, "") || "/";
@@ -96,7 +98,9 @@
       .join(",");
   }
   var rootCss = getComputedStyle(document.documentElement);
-  var FGRGB = hexToRgb(rootCss.getPropertyValue("--burn") || rootCss.getPropertyValue("--fg"));
+  var FGRGB = hexToRgb(
+    rootCss.getPropertyValue("--burn") || rootCss.getPropertyValue("--fg"),
+  );
 
   // ---- make sure the layers exist on every page ----
   (function ensure() {
@@ -130,7 +134,10 @@
       );
     }
     if (!document.getElementById("tog")) {
-      b.insertAdjacentHTML("beforeend", '<button id="tog">SHOW TRACES</button>');
+      b.insertAdjacentHTML(
+        "beforeend",
+        '<button id="tog">SHOW TRACES</button>',
+      );
     }
   })(); // end ensure()
 
@@ -148,7 +155,14 @@
   //                        drawn on OTHER pages too
   var me = { clicks: {}, hover: {}, pos: {}, snap: {}, shot: {} };
   var othersShot = {}; // graph pictures of the other visitors
-  var others = { clicks: {}, hover: {}, pos: {}, snap: {}, shot: {}, visitors: 0 };
+  var others = {
+    clicks: {},
+    hover: {},
+    pos: {},
+    snap: {},
+    shot: {},
+    visitors: 0,
+  };
   var pullNow = null; // set when the server is reachable: fetch the others right now
   var lastHitInfo = "-";
   var dirty = false,
@@ -226,8 +240,10 @@
     var had = hasDelta();
     var st = readMine(),
       k;
-    for (k in delta.clicks) st.clicks[k] = r2((st.clicks[k] || 0) + delta.clicks[k]);
-    for (k in delta.hover) st.hover[k] = r2((st.hover[k] || 0) + delta.hover[k]);
+    for (k in delta.clicks)
+      st.clicks[k] = r2((st.clicks[k] || 0) + delta.clicks[k]);
+    for (k in delta.hover)
+      st.hover[k] = r2((st.hover[k] || 0) + delta.hover[k]);
     for (k in delta.pos) st.pos[k] = delta.pos[k];
     for (k in delta.snap) st.snap[k] = delta.snap[k];
     for (k in delta.shot) st.shot[k] = delta.shot[k];
@@ -333,7 +349,8 @@
     var cs = getComputedStyle(el),
       look = {},
       i;
-    for (i = 0; i < LOOK.length; i++) look[LOOK[i]] = cs.getPropertyValue(LOOK[i]);
+    for (i = 0; i < LOOK.length; i++)
+      look[LOOK[i]] = cs.getPropertyValue(LOOK[i]);
     var txt = (el.innerText || el.textContent || "")
       .replace(/[ \t]+/g, " ")
       .replace(/\n\s*\n+/g, "\n")
@@ -353,7 +370,8 @@
     var cs = getComputedStyle(el),
       look = {},
       i;
-    for (i = 0; i < LOOK.length; i++) look[LOOK[i]] = cs.getPropertyValue(LOOK[i]);
+    for (i = 0; i < LOOK.length; i++)
+      look[LOOK[i]] = cs.getPropertyValue(LOOK[i]);
     look["padding-top"] = "0px";
     look["padding-right"] = "0px";
     look["padding-bottom"] = "0px";
@@ -388,6 +406,36 @@
     }
   }
 
+  // A graph picture is painted in the burn colour of the page where it was taken (e.g. dark on the stats
+  // page). On another page the burn colour can be different (e.g. white on the sub-pages), so the picture
+  // is painted again in THIS page's burn colour before it is shown. Only the shape (alpha) is kept.
+  var tintCache = {};
+  function tintShot(src, img) {
+    var k = FGRGB + "|" + src.length + "|" + src.slice(-40);
+    if (tintCache[k]) {
+      img.src = tintCache[k];
+      return;
+    }
+    var im = new Image();
+    im.onload = function () {
+      var out = src;
+      try {
+        var o = document.createElement("canvas");
+        o.width = im.naturalWidth;
+        o.height = im.naturalHeight;
+        var c = o.getContext("2d");
+        c.drawImage(im, 0, 0);
+        c.globalCompositeOperation = "source-in";
+        c.fillStyle = "rgb(" + FGRGB + ")";
+        c.fillRect(0, 0, o.width, o.height);
+        out = o.toDataURL("image/png");
+      } catch (e) {}
+      tintCache[k] = out;
+      img.src = out;
+    };
+    im.src = src;
+  }
+
   // ---- what is under the cursor? ----
   // Text: the WORD (or the LINE) exactly under the point. Its key is the key of the element plus
   //       the text node and the start of the word / line ("e:/page@3#0:12").
@@ -419,7 +467,12 @@
         rs = rg.getClientRects();
         for (j = 0; j < rs.length; j++) {
           r = rs[j];
-          if (x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 1) {
+          if (
+            x >= r.left - 1 &&
+            x <= r.right + 1 &&
+            y >= r.top - 1 &&
+            y <= r.bottom + 1
+          ) {
             if (BURN_UNIT !== "line") {
               return {
                 el: h.el,
@@ -547,7 +600,9 @@
       add(delta.clicks, PK, 1);
       var u = burnAt(e.clientX, e.clientY, 1, "clicks");
       lastHitInfo =
-        e.target.tagName + " -> " + (u ? u.key : "no text under the cursor (only the cursor burns)");
+        e.target.tagName +
+        " -> " +
+        (u ? u.key : "no text under the cursor (only the cursor burns)");
       dirty = true;
       redraw = true;
       showHud();
@@ -673,7 +728,13 @@
 
   // long press: while the button / finger is down and stays on the spot, it burns in much faster
   setInterval(function () {
-    if (!pressing || !curCell || document.hidden || Date.now() - lastScroll < 400) return;
+    if (
+      !pressing ||
+      !curCell ||
+      document.hidden ||
+      Date.now() - lastScroll < 400
+    )
+      return;
     var held = Date.now() - Math.max(pressSince, restSince);
     if (held < PRESS_MS) return;
     add(me.clicks, curCell, PRESS_W);
@@ -836,7 +897,10 @@
       }
       // faint halo around the burn
       g = ctx.createRadialGradient(x, y, 0, x, y, HALO * 1.6);
-      g.addColorStop(0, "rgba(" + FGRGB + "," + Math.min(HALO_ALPHA, a * 0.4) + ")");
+      g.addColorStop(
+        0,
+        "rgba(" + FGRGB + "," + Math.min(HALO_ALPHA, a * 0.4) + ")",
+      );
       g.addColorStop(1, "rgba(" + FGRGB + ",0)");
       ctx.fillStyle = g;
       ctx.fillRect(x - HALO * 2, y - HALO * 2, HALO * 4, HALO * 4);
@@ -899,12 +963,19 @@
       "px;height:" +
       pos[3] +
       "px;opacity:" +
-      Math.min(1, a * (c.tagName === "IMG" ? 0.8 : fs && fs < 28 ? GHOST_K_SMALL : GHOST_K));
+      Math.min(
+        1,
+        a *
+          (c.tagName === "IMG" ? 0.8 : fs && fs < 28 ? GHOST_K_SMALL : GHOST_K),
+      );
 
     // sharper for small type: the blur grows with the font size, and only big type gets a glow
     // (a glow on small type fills the gaps between the letters and looks like a highlighted box)
     var k = fs ? Math.min(1, fs / 48) : 0.6;
-    c.style.setProperty("filter", "blur(" + (0.15 + 0.85 * k).toFixed(2) + "px)");
+    c.style.setProperty(
+      "filter",
+      "blur(" + (0.15 + 0.85 * k).toFixed(2) + "px)",
+    );
     c.style.setProperty(
       "text-shadow",
       fs >= 28 ? "0 0 " + (1 + 3 * k).toFixed(1) + "px var(--burn)" : "none",
@@ -952,6 +1023,7 @@
         var pp = me.pos[key] || others.pos[key];
         var ss = me.snap[key] || others.snap[key];
         if (aa < 0.02 || !pp || !ss) continue;
+        if (ss.canvas && !BURN_GRAPHS) continue;
         var sh = null;
         if (ss.canvas) {
           sh = me.shot[key] || others.shot[key];
@@ -964,7 +1036,8 @@
 
     var s = sig.join("|");
     if (s === ghostSig && gh.children.length === todo.length) {
-      for (var u = 0; u < todo.length; u++) tune(gh.children[u], todo[u].pos, todo[u].a);
+      for (var u = 0; u < todo.length; u++)
+        tune(gh.children[u], todo[u].pos, todo[u].a);
       return;
     }
     ghostSig = s;
@@ -974,9 +1047,9 @@
       var c;
       if (t.shot) {
         c = document.createElement("img");
-        c.src = t.shot;
         c.alt = "";
         c.style.objectFit = "fill";
+        tintShot(t.shot, c); // in the burn colour of THIS page
       } else if (t.el) {
         c = t.el.cloneNode(true);
         c.removeAttribute("id");
@@ -1038,15 +1111,17 @@
     var u = (me.hover[imgKey] || 0) + (others.hover[imgKey] || 0);
     return 1 - Math.exp((-u / IMG_AT) * 2.3);
   }
-  ["pointerdown", "keydown", "touchstart", "touchmove", "wheel"].forEach(function (ev) {
-    document.addEventListener(
-      ev,
-      function () {
-        lastAct = Date.now();
-      },
-      { passive: true, capture: true },
-    );
-  });
+  ["pointerdown", "keydown", "touchstart", "touchmove", "wheel"].forEach(
+    function (ev) {
+      document.addEventListener(
+        ev,
+        function () {
+          lastAct = Date.now();
+        },
+        { passive: true, capture: true },
+      );
+    },
+  );
   setInterval(function () {
     if (!imgKey) return;
     if (!document.hidden) {
@@ -1315,7 +1390,14 @@
           if (v.snap && v.snap[e]) sn[e] = v.snap[e];
         }
     });
-    others = { clicks: c, hover: hv, pos: ps, snap: sn, shot: othersShot, visitors: n };
+    others = {
+      clicks: c,
+      hover: hv,
+      pos: ps,
+      snap: sn,
+      shot: othersShot,
+      visitors: n,
+    };
     myRank = before + 1;
     ghostSig = "";
     redraw = true;
@@ -1496,19 +1578,43 @@
         gh = document.getElementById("ghosts"),
         out = [];
       out.push("burn.js v5 | page key: " + PAGE + " | unit: " + BURN_UNIT);
-      out.push("net: " + net + " | user id: " + myId + " | others: " + others.visitors);
+      out.push(
+        "net: " + net + " | user id: " + myId + " | others: " + others.visitors,
+      );
       out.push("burn elements found on this page: " + l.length);
       for (var i = 0; i < l.length && i < 8; i++) {
         var k = keyOf(l[i], i);
         out.push(
-          "  " + l[i].tagName + " \"" + l[i].textContent.trim().slice(0, 18) + "\"  wear=" +
-            wearAt(k).toFixed(2) + "  clicks=" + (me.clicks[k] || 0) +
-            "  pos=" + (me.pos[k] ? "yes" : "no") + "  snap=" + (me.snap[k] ? "yes" : "no"),
+          "  " +
+            l[i].tagName +
+            ' "' +
+            l[i].textContent.trim().slice(0, 18) +
+            '"  wear=' +
+            wearAt(k).toFixed(2) +
+            "  clicks=" +
+            (me.clicks[k] || 0) +
+            "  pos=" +
+            (me.pos[k] ? "yes" : "no") +
+            "  snap=" +
+            (me.snap[k] ? "yes" : "no"),
         );
       }
-      out.push("ghost copies in #ghosts: " + (gh ? gh.children.length : "NO #ghosts"));
-      out.push("snapshots stored: " + Object.keys(me.snap).length + " | graph pictures: " + Object.keys(me.shot).length);
-      out.push("rest timer: " + Math.round((Date.now() - restSince) / 1000) + " s (burns at " + STILL_BURN_MS / 1000 + " s)");
+      out.push(
+        "ghost copies in #ghosts: " + (gh ? gh.children.length : "NO #ghosts"),
+      );
+      out.push(
+        "snapshots stored: " +
+          Object.keys(me.snap).length +
+          " | graph pictures: " +
+          Object.keys(me.shot).length,
+      );
+      out.push(
+        "rest timer: " +
+          Math.round((Date.now() - restSince) / 1000) +
+          " s (burns at " +
+          STILL_BURN_MS / 1000 +
+          " s)",
+      );
       out.push("last click: " + lastHitInfo);
       box.textContent = out.join("\n");
     }, 500);
@@ -1531,67 +1637,112 @@
     clearTimeout(tapTimer);
     document.documentElement.style.scrollSnapType = "";
   }
-  document.addEventListener("touchstart", function (e) {
-    if (e.touches.length !== 1) return;
-    var now = Date.now();
-    if (!tapPin) tapY = window.scrollY;
-    if (now - tapT < TAP_MS && !tapPin) {
-      tapPin = true;
-      document.documentElement.style.scrollSnapType = "none";
-    }
-    tapT = now;
-    tapMoved = false;
-    tapSX = e.touches[0].clientX;
-    tapSY = e.touches[0].clientY;
-    clearTimeout(tapTimer);
-    if (tapPin) tapTimer = setTimeout(tapEnd, 700);
-  }, { passive: true, capture: true });
-  document.addEventListener("touchmove", function (e) {
-    if (!tapPin || !e.touches.length) return;
-    var dx = e.touches[0].clientX - tapSX, dy = e.touches[0].clientY - tapSY;
-    if (Math.abs(dx) > 12 || Math.abs(dy) > 12) {
-      tapMoved = true;
-      tapEnd();
-    }
-  }, { passive: true, capture: true });
-  window.addEventListener("scroll", function () {
-    if (tapPin && !tapMoved && Math.abs(window.scrollY - tapY) > 0) window.scrollTo(0, tapY);
-  }, { passive: true });
+  document.addEventListener(
+    "touchstart",
+    function (e) {
+      if (e.touches.length !== 1) return;
+      var now = Date.now();
+      if (!tapPin) tapY = window.scrollY;
+      if (now - tapT < TAP_MS && !tapPin) {
+        tapPin = true;
+        document.documentElement.style.scrollSnapType = "none";
+      }
+      tapT = now;
+      tapMoved = false;
+      tapSX = e.touches[0].clientX;
+      tapSY = e.touches[0].clientY;
+      clearTimeout(tapTimer);
+      if (tapPin) tapTimer = setTimeout(tapEnd, 700);
+    },
+    { passive: true, capture: true },
+  );
+  document.addEventListener(
+    "touchmove",
+    function (e) {
+      if (!tapPin || !e.touches.length) return;
+      var dx = e.touches[0].clientX - tapSX,
+        dy = e.touches[0].clientY - tapSY;
+      if (Math.abs(dx) > 12 || Math.abs(dy) > 12) {
+        tapMoved = true;
+        tapEnd();
+      }
+    },
+    { passive: true, capture: true },
+  );
+  window.addEventListener(
+    "scroll",
+    function () {
+      if (tapPin && !tapMoved && Math.abs(window.scrollY - tapY) > 0)
+        window.scrollTo(0, tapY);
+    },
+    { passive: true },
+  );
   // a second tap right after the first one would zoom: swallow it (links and buttons stay clickable)
-  document.addEventListener("touchend", function (e) {
-    var now = Date.now();
-    if (now - lastEnd < 350 && e.cancelable && !(e.target.closest && e.target.closest("a,button,input,label,.hud,#hud-l,#hud-r")))
-      e.preventDefault();
-    lastEnd = now;
-  }, { passive: false });
+  document.addEventListener(
+    "touchend",
+    function (e) {
+      var now = Date.now();
+      if (
+        now - lastEnd < 350 &&
+        e.cancelable &&
+        !(
+          e.target.closest &&
+          e.target.closest("a,button,input,label,.hud,#hud-l,#hud-r")
+        )
+      )
+        e.preventDefault();
+      lastEnd = now;
+    },
+    { passive: false },
+  );
 
   // ---- no zoom, no sideways swipe ----
   // Exceptions: the 3D viewer (#viewer) and the big graph (#combo) on the stats page
   // handle sideways finger movement themselves.
-  var swX = 0, swY = 0, swLock = "";
+  var swX = 0,
+    swY = 0,
+    swLock = "";
   function swFree(t) {
     return t && t.closest && t.closest("#viewer, #combo");
   }
-  document.addEventListener("touchstart", function (e) {
-    if (e.touches.length !== 1) return;
-    swX = e.touches[0].clientX;
-    swY = e.touches[0].clientY;
-    swLock = "";
-  }, { passive: true });
-  document.addEventListener("touchmove", function (e) {
-    // two fingers = pinch zoom: block
-    if (e.touches.length > 1) { e.preventDefault(); return; }
-    if (swFree(e.target)) return;
-    var dx = e.touches[0].clientX - swX, dy = e.touches[0].clientY - swY;
-    if (!swLock && (Math.abs(dx) > 12 || Math.abs(dy) > 12))
-      swLock = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
-    // the swipe started sideways: nothing happens
-    if (swLock === "x" && e.cancelable) e.preventDefault();
-  }, { passive: false });
+  document.addEventListener(
+    "touchstart",
+    function (e) {
+      if (e.touches.length !== 1) return;
+      swX = e.touches[0].clientX;
+      swY = e.touches[0].clientY;
+      swLock = "";
+    },
+    { passive: true },
+  );
+  document.addEventListener(
+    "touchmove",
+    function (e) {
+      // two fingers = pinch zoom: block
+      if (e.touches.length > 1) {
+        e.preventDefault();
+        return;
+      }
+      if (swFree(e.target)) return;
+      var dx = e.touches[0].clientX - swX,
+        dy = e.touches[0].clientY - swY;
+      if (!swLock && (Math.abs(dx) > 12 || Math.abs(dy) > 12))
+        swLock = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      // the swipe started sideways: nothing happens
+      if (swLock === "x" && e.cancelable) e.preventDefault();
+    },
+    { passive: false },
+  );
   ["gesturestart", "gesturechange", "gestureend"].forEach(function (n) {
-    document.addEventListener(n, function (e) { e.preventDefault(); });
+    document.addEventListener(n, function (e) {
+      e.preventDefault();
+    });
   });
-  window.addEventListener("wheel", function (e) {
-    if (e.ctrlKey) e.preventDefault();
-  }, { passive: false });
+  window.addEventListener(
+    "wheel",
+    function (e) {
+      if (e.ctrlKey) e.preventDefault();
+    },
+    { passive: false },
+  );
 })();
